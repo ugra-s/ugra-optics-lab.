@@ -105,10 +105,11 @@ public class MainActivity extends Activity {
                 float dist=radius-len;
                 float2 n=delta/max(len,0.001);
                 float u=clamp(dist/max(bevel,1.0),0.0,1.0);
-                float bend=(1.0-u)*(1.0-u);
-                float shift=depth*bend;
+                float slope=1.0-u;
+                float bend=slope*sqrt(max(0.0,1.0-u*u));
+                float shift=min(depth*bend,bevel*1.35);
                 float2 sampleAt=p-n*shift-q*0.035;
-                float2 ca=n*dispersion*bend;
+                float2 ca=n*dispersion*bend*0.55;
                 float2 inner=q-float2(halfSize.x-radius,0.0);
                 float innerDist=radius*0.70-length(inner);
                 float innerMask=smoothstep(-1.0,1.0,innerDist)*expanded;
@@ -122,20 +123,22 @@ public class MainActivity extends Activity {
                 float3 rgb=float3(r,c.g,b);
                 float3 soft=float3(scene.eval(safeCoord(sampleAt+float2(1.4,0.0))).rgb+scene.eval(safeCoord(sampleAt-float2(1.4,0.0))).rgb)*0.5;
                 rgb=mix(rgb,soft,0.18);
-                float rim=exp(-max(dist,0.0)/2.0);
+                float rim=exp(-max(dist,0.0)/max(1.0,bevel*0.065));
                 float shoulderPos=(dist-bevel*0.33)/max(2.0,bevel*0.28);
                 float shoulder=exp(-shoulderPos*shoulderPos);
                 float light=clamp(dot(n,normalize(float2(-0.65,-1.0))),0.0,1.0);
                 float dark=clamp(dot(n,normalize(float2(0.65,1.0))),0.0,1.0);
-                rgb=mix(rgb,float3(0.91,0.95,1.0),0.045+rim*(0.18+0.45*light)+shoulder*0.13*dark);
-                rgb*=1.0-shoulder*0.17*light;
+                float spec=pow(light,5.0);
+                float bounce=pow(dark,3.0);
+                rgb=mix(rgb,float3(0.96,0.98,1.0),0.025+rim*(0.07+0.52*spec)+shoulder*0.12*bounce);
+                rgb*=1.0-shoulder*0.13*light;
                 float x=q.x/max(halfSize.x,1.0);
                 float y=q.y/max(radius,1.0);
                 float yy=(y-0.66)*2.0;
                 float glow=exp(-yy*yy-x*x*1.1025);
                 float3 spectrum=0.5+0.5*cos(float3(0.0,2.1,4.2)+x*2.6+clock*1.4);
-                rgb=mix(rgb,spectrum,live*glow*(0.10+0.48*voice));
-                rgb=mix(rgb,float3(0.95,0.98,1.0),innerMask*exp(-abs(innerDist)/1.8)*0.55);
+                rgb=mix(rgb,spectrum,live*glow*(0.025+0.18*voice));
+                rgb=mix(rgb,float3(0.95,0.98,1.0),innerMask*exp(-abs(innerDist)/1.8)*(0.08+0.32*pow(clamp(dot(innerNormal,normalize(float2(-0.65,-1.0))),0.0,1.0),4.0)));
                 float alpha=smoothstep(-0.8,0.8,dist);
                 return half4(half3(clamp(rgb,0.0,1.0))*half(alpha),half(alpha));
             }
@@ -168,7 +171,7 @@ public class MainActivity extends Activity {
             boolean rendered=false; if(shader!=null&&c.isHardwareAccelerated()){try{shader.setFloatUniform("center",cx,cy);shader.setFloatUniform("halfSize",xh,yh);shader.setFloatUniform("resolution",(float)getWidth(),(float)getHeight());shader.setFloatUniform("depth",d(4+refraction*44));shader.setFloatUniform("bevel",d(4+thickness*23));shader.setFloatUniform("dispersion",d(dispersion*7));shader.setFloatUniform("voice",audio);shader.setFloatUniform("live",listening?1f:0f);shader.setFloatUniform("clock",(now%100000)/1000f);shader.setFloatUniform("expanded",Math.max(0,Math.min(1,(morph-.45f)*2.5f)));lensPaint.setShader(shader);c.drawRect(rect.left-1,rect.top-1,rect.right+1,rect.bottom+1,lensPaint);rendered=true;}catch(RuntimeException | LinkageError e){post(()->shaderFailed(e));lensPaint.setShader(null);shader=null;}}
             if(!rendered){paint.setColor(0x77ffffff);c.drawRoundRect(rect,yh,yh,paint);paint.setColor(0xffffffff);paint.setTextSize(d(11));c.drawText(shaderError==null?"Safe mode: shader off":"Shader unavailable",d(8),d(15),paint);}
             float left=cx-(xh-yh);drawMic(c,left,cy);
-            if(morph>.45f){float a=Math.min(1,(morph-.45f)*2.5f);paint.setColor(Color.argb((int)(255*a),255,255,255));paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",0));paint.setTextSize(d(23));long sec=listening?(SystemClock.elapsedRealtime()-started)/1000:0;String text=listening?String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60):"Glass";c.drawText(text,cx,cy+d(8),paint);paint.setTextAlign(Paint.Align.LEFT);float right=cx+xh-yh;paint.setColor(0x28ffffff);c.drawCircle(right,cy,yh*.70f,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1));paint.setColor(0xaaffffff);c.drawCircle(right,cy,yh*.70f,paint);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);rect.set(right-d(7),cy-d(7),right+d(7),cy+d(7));c.drawRoundRect(rect,d(3),d(3),paint);}
+            if(morph>.45f){float a=Math.min(1,(morph-.45f)*2.5f);paint.setColor(Color.argb((int)(255*a),255,255,255));paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif-medium",0));paint.setTextSize(d(23));long sec=listening?(SystemClock.elapsedRealtime()-started)/1000:0;String text=listening?String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60):"Glass";c.drawText(text,cx,cy+d(8),paint);paint.setTextAlign(Paint.Align.LEFT);float right=cx+xh-yh;paint.setColor(0x28ffffff);c.drawCircle(right,cy,yh*.70f,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1));paint.setColor(0x28ffffff);c.drawCircle(right,cy,yh*.70f,paint);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);rect.set(right-d(7),cy-d(7),right+d(7),cy+d(7));c.drawRoundRect(rect,d(3),d(3),paint);}
             if(listening||Math.abs(target-morph)>.001f||Math.abs(morphVelocity)>.005f||Math.abs(stretchTarget-deform)>.001f||Math.abs(deformVelocity)>.005f||audio>.002f)postInvalidateOnAnimation();
         }
         void drawMic(Canvas c,float x,float y){paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.FILL);rect.set(x-d(5),y-d(15),x+d(5),y+d(3));c.drawRoundRect(rect,d(5),d(5),paint);paint.setStrokeWidth(d(2));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.STROKE);rect.set(x-d(10),y-d(8),x+d(10),y+d(10));c.drawArc(rect,0,180,false,paint);c.drawLine(x,y+d(10),x,y+d(16),paint);c.drawLine(x-d(5),y+d(16),x+d(5),y+d(16),paint);paint.setStyle(Paint.Style.FILL);}
